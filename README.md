@@ -1,0 +1,62 @@
+# Monitor Hub
+
+Control all your screens from one place on Windows: turn them on or off, switch inputs, and change brightness, contrast and volume without reaching for the monitor's buttons.
+
+![Monitor Hub showing five demo monitors](docs/screenshot.png)
+
+## Download
+
+Get `MonitorHub.exe` from the [latest release](../../releases/latest) and open it. There's nothing to install.
+
+It needs Windows 11, or Windows 10 version 1803 or later. The app isn't signed, so Windows may warn that it's from an unknown publisher.
+
+## What it does
+
+- **Finds your monitors** and shows them as they sit on your desk.
+- **Turns a monitor off for this PC** while leaving it powered, so a laptop can use it with no invisible screen left behind.
+- **Switches inputs**, such as DisplayPort to HDMI.
+- **Saves setups** to bring back in one click, from the tray, or with Ctrl+Alt+1 to 9.
+- **Undoes bigger changes** after 15 seconds unless you choose to keep them.
+
+## If a monitor shows "On/off only"
+
+Inputs, brightness, contrast and volume use a standard called DDC/CI. If a monitor isn't answering:
+
+1. Turn on DDC/CI in the monitor's own menu.
+2. Plug it straight into the PC. Docks, adapters and some cables block the commands.
+3. Press **Check again**.
+
+Some screens, especially TVs, don't support it. On/off still works, because Windows handles that.
+
+If you ever lose a screen, press Windows+P and choose **Extend**.
+
+## Reporting a problem
+
+Open an issue with your monitor's model, how it's connected, and a screenshot of the window.
+
+## Building it
+
+No extra tools are needed. It uses the compiler that comes with Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+| File | What's in it |
+| --- | --- |
+| `App.cs` | The window, tray icon and start-up |
+| `Core.cs` | Saved setups, undo and safety checks |
+| `RealScreens.cs` | Talking to Windows and real monitors |
+| `Demo.cs` | Pretend monitors and the logic tests |
+| `Theme.xaml` | How the controls look |
+
+To try it without touching your monitors, run `MonitorHub.exe --demo`. To run the tests, which also use pretend monitors:
+
+```powershell
+.\MonitorHub.exe --selftest "$PWD\logic-results.txt"
+.\MonitorHub.exe --uitest "$PWD\window-results.txt"
+```
+
+## Privacy
+
+Monitor Hub doesn't use the internet. Settings are kept in `%APPDATA%\MonitorHub`.

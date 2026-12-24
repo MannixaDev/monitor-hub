@@ -1,0 +1,7 @@
+# Built by build.ps1. Downloads are on the Releases page.
+*.exe
+# Shortcuts hold paths from one PC
+*.lnk
+# Test results
+*-results.txt
+selftest.json*
