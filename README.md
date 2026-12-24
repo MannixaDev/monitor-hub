@@ -60,3 +60,7 @@ To try it without touching your monitors, run `MonitorHub.exe --demo`. To run th
 ## Privacy
 
 Monitor Hub doesn't use the internet. Settings are kept in `%APPDATA%\MonitorHub`.
+
+## Licence
+
+[MIT](LICENSE)
