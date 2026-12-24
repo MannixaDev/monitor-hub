@@ -146,7 +146,10 @@ public class Store
     [DataMember] public Dictionary<string, Place> Seats = new Dictionary<string, Place>();
     [DataMember] public Dictionary<string, List<Place>> Layouts = new Dictionary<string, List<Place>>(); // by which monitors were on
     [DataMember] public List<Setup> Setups = new List<Setup>();
-    [DataMember] public bool Welcomed, OnTop, Countdown = true;
+    [DataMember] public bool Welcomed, OnTop, Countdown = true, Motion = true;
+    [DataMember] public string Theme = "auto";
+    // Settings saved by an older version don't have these, and the values above aren't used when loading.
+    [OnDeserializing] void Defaults(StreamingContext c) { Countdown = Motion = true; Theme = "auto"; }
     string file;
 
     public static Store Load(string file)

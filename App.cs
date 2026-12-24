@@ -28,7 +28,7 @@ using WF = System.Windows.Forms;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 [assembly: AssemblyTitle("Monitor Hub")]
 [assembly: AssemblyProduct("Monitor Hub")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 static class UI
 {
@@ -38,15 +38,6 @@ static class UI
     public static bool WindowsIsDark()
     {
         using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) return k != null && k.GetValue("AppsUseLightTheme") is int && (int)k.GetValue("AppsUseLightTheme") == 0;
-    }
-    public static void Paint(bool dark)
-    {
-        var r = Application.Current.Resources;
-        string[] names = { "Bg", "Card", "Line", "Soft", "Hover", "Track", "Ink", "Dim", "Accent", "OnAccent", "GoodBg", "Good", "WarnBg", "Warn", "QuietBg", "Quiet", "Shade", "ScreenOff" };
-        string[] d = { "#1B1D22", "#25282F", "#363B45", "#2D3139", "#14FFFFFF", "#4A505D", "#F1F3F6", "#A9B0BD", "#5B9DFF", "#0B1626", "#1D3A2C", "#7FDDA6", "#40341A", "#F2C46B", "#333842", "#B9C0CC", "#B0000000", "#30343D" };
-        string[] l = { "#F4F6F9", "#FFFFFF", "#DCE1E8", "#F3F5F8", "#0D000000", "#C3CAD4", "#1B2230", "#5B6575", "#2463D6", "#FFFFFF", "#DDF4E6", "#17663A", "#FCEFD2", "#7C5205", "#E9EDF2", "#4B5565", "#80101828", "#D9DEE6" };
-        for (int i = 0; i < names.Length; i++) { var b = (Brush)new BrushConverter().ConvertFromString((dark ? d : l)[i]); b.Freeze(); r[names[i]] = b; }
-        r["Dark"] = dark;
     }
     public static T Col<T>(this T e, string brush) where T : FrameworkElement
     {
@@ -66,6 +57,7 @@ static class UI
         var b = new Button { Content = Label(text, glyph) }; b.SetResourceReference(FrameworkElement.StyleProperty, style); AutomationProperties.SetName(b, name ?? text);
         if (name != null && name != text) b.ToolTip = name; b.Click += delegate { click(); }; return b;
     }
+    public static TextBlock Heading(string s, double size) { var t = Text(s, size, "Ink", true); t.SetResourceReference(TextBlock.FontFamilyProperty, "Head"); t.SetResourceReference(TextBlock.FontStyleProperty, "HeadStyle"); t.SetResourceReference(TextBlock.FontWeightProperty, "HeadWeight"); return t; }
     public static T Pad<T>(this T e, double l, double t, double r, double b) where T : FrameworkElement { e.Margin = new Thickness(l, t, r, b); return e; }
     public static StackPanel Stack(params UIElement[] kids) { var p = new StackPanel(); foreach (var k in kids) p.Children.Add(k); return p; }
     public static StackPanel Row(params UIElement[] kids) { var p = Stack(kids); p.Orientation = Orientation.Horizontal; return p; }
@@ -98,20 +90,23 @@ class DeskMap : FrameworkElement
     {
         spots.Clear(); dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize)); if (Screens.Count == 0 || ActualWidth < 50) return;
         double x0 = Screens.Min(s => s.Seat.X), y0 = Screens.Min(s => s.Seat.Y), w = Screens.Max(s => s.Seat.X + Shape(s.Seat).Width) - x0, h = Screens.Max(s => s.Seat.Y + Shape(s.Seat).Height) - y0;
-        double k = Math.Min((ActualWidth - 20) / w, (ActualHeight - 14) / h); k = Math.Min(k, 0.115); double ox = (ActualWidth - w * k) / 2, oy = (ActualHeight - h * k) / 2;
+        double k = Math.Min((ActualWidth - 20) / w, (ActualHeight - 30) / h); k = Math.Min(k, 0.115); double ox = (ActualWidth - w * k) / 2, oy = (ActualHeight - h * k) / 2;
         for (int i = 0; i < Screens.Count; i++)
         {
             var s = Screens[i]; var z = Shape(s.Seat); var r = new Rect(ox + (s.Seat.X - x0) * k + 3, oy + (s.Seat.Y - y0) * k + 3, Math.Max(12, z.Width * k - 6), Math.Max(12, z.Height * k - 6)); spots.Add(r);
             string fill = !s.Active ? "ScreenOff" : s.ShowsPc ? "Accent" : "WarnBg", ink = !s.Active ? "Dim" : s.ShowsPc ? "OnAccent" : "Warn";
             var pen = new Pen(Get(s.Active && s.ShowsPc ? "Accent" : s.Active ? "Warn" : "Track"), 1.5); if (!s.Active) pen.DashStyle = new DashStyle(new double[] { 4, 3 }, 0);
-            dc.DrawRoundedRectangle(Get(fill), pen, r, 7, 7);
+            double round = Math.Min(20, Theme.Now.R.TopRight);
+            if (Theme.Now.Id == "kawaii") foreach (int side in new[] { -1, 1 }) { double ex = r.X + r.Width / 2 + side * r.Width * 0.3, e = Math.Min(16, r.Width * 0.12); dc.DrawGeometry(Get(fill), pen, Art.Line(new[] { new Point(ex - e, r.Y + 5), new Point(ex + side * e * 0.5, r.Y - e * 0.95), new Point(ex + e, r.Y + 5) })); }
+            if (Theme.Now.Id == "overdrive") foreach (int side in new[] { -1, 1 }) { double ex = side < 0 ? r.X : r.Right; dc.DrawGeometry(pen.Brush, null, Art.Line(new[] { new Point(ex, r.Y + 26), new Point(ex + side * 9, r.Y - 9), new Point(ex - side * 26, r.Y) })); }
+            dc.DrawRoundedRectangle(Get(fill), pen, r, round, round);
             string state = !s.Active ? "Off" : s.ShowsPc ? "This PC" : Words.Input(s.Input, s.Inputs);
             bool room = r.Height > 58 && r.Width > 70; Put(dc, (i + 1).ToString(), room ? 24 : 18, ink, r, room ? -11 : 0); if (room) Put(dc, state, 12, ink, r, 15);
         }
     }
     void Put(DrawingContext dc, string s, double size, string ink, Rect r, double dy)
     {
-        var f = new FormattedText(s, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), size, Get(ink), VisualTreeHelper.GetDpi(this).PixelsPerDip) { MaxTextWidth = Math.Max(10, r.Width - 6), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
+        var f = new FormattedText(s, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily(Theme.Now.Font), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), size, Get(ink), VisualTreeHelper.GetDpi(this).PixelsPerDip) { MaxTextWidth = Math.Max(10, r.Width - 6), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
         dc.DrawText(f, new Point(r.X + 3, r.Y + r.Height / 2 - f.Height / 2 + dy));
     }
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { int i = spots.FindIndex(r => r.Contains(e.GetPosition(this))); if (i >= 0 && Picked != null) Picked(i); }
@@ -154,13 +149,13 @@ class DialRow : Grid
 class Card : Border
 {
     public readonly string Path; public Screen S; public readonly Dictionary<Dial, DialRow> Dials = new Dictionary<Dial, DialRow>();
-    readonly HubWindow hub; readonly TextBlock number = UI.Text("", 13, "Accent", true), name = UI.Text("", 16, "Ink", true), sub = UI.Text("", 12, "Dim"), pillText = UI.Text("", 12, "Ink", true), note = UI.Text("", 12.5, "Dim");
+    readonly HubWindow hub; readonly TextBlock number = UI.Text("", 13, "Accent", true), name = UI.Heading("", 16), sub = UI.Text("", 12, "Dim"), pillText = UI.Text("", 12, "Ink", true), note = UI.Text("", 12.5, "Dim");
     readonly Border pill = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(9, 2, 9, 3), HorizontalAlignment = HorizontalAlignment.Left };
     public readonly CheckBox Power = new CheckBox(); public readonly WrapPanel Inputs = new WrapPanel(); readonly StackPanel inputBox, dialBox = new StackPanel(); public readonly Button Fix; readonly Button mine; bool quiet;
 
     public Card(HubWindow hub, Screen s)
     {
-        this.hub = hub; Path = s.Path; Width = 312; Margin = new Thickness(8); Padding = new Thickness(18, 16, 18, 14); CornerRadius = new CornerRadius(12); BorderThickness = new Thickness(1); this.Col("Card"); SetResourceReference(BorderBrushProperty, "Line");
+        this.hub = hub; Path = s.Path; Width = 312; Margin = new Thickness(8); Padding = new Thickness(18, 16, 18, 14); SetResourceReference(CornerRadiusProperty, "CardR"); BorderThickness = new Thickness(1); this.Col("Card"); SetResourceReference(BorderBrushProperty, "Line");
         Power.SetResourceReference(StyleProperty, "Switch"); Power.VerticalAlignment = VerticalAlignment.Top; name.TextTrimming = TextTrimming.CharacterEllipsis; name.TextWrapping = TextWrapping.NoWrap; name.MaxWidth = 158;
         Power.Click += delegate { bool on = Power.IsChecked == true; Power.IsChecked = !on; hub.Power(S, on); };
         var badge = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(7), Child = number, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Top }.Col("Soft"); number.HorizontalAlignment = HorizontalAlignment.Center; number.VerticalAlignment = VerticalAlignment.Center;
@@ -220,6 +215,8 @@ class HubWindow : Window
     public List<Screen> Screens = new List<Screen>(); public readonly Dictionary<string, Card> Cards = new Dictionary<string, Card>();
     readonly DeskMap map = new DeskMap { Height = 150 }; readonly WrapPanel cards = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center }, setups = new WrapPanel();
     readonly TextBlock status = UI.Text("Looking for your monitors...", 13, "Dim"); readonly Border statusDot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 9, 0) };
+    readonly Backdrop backdrop = new Backdrop(); readonly Fx fx = new Fx(); readonly Mascot mascot = new Mascot { Width = 150, Height = 186, Margin = new Thickness(20, 0, 4, 0) };
+    readonly TextBlock speech = UI.Text("", 14, "Ink"); readonly Border bubble = new Border { CornerRadius = new CornerRadius(16, 16, 16, 3), BorderThickness = new Thickness(1.5), Padding = new Thickness(14, 7, 14, 8), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 24, 0) }.Col("Panel");
     readonly Grid root = new Grid(), overlay = new Grid { Visibility = Visibility.Collapsed }; readonly DialRow pcVolume; readonly Button mute; bool muted;
     readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) }; WF.NotifyIcon tray;
     public bool Busy; bool scanning, quitting, toldTray, rescan; Action escape; IInputElement focusBack;
@@ -228,13 +225,13 @@ class HubWindow : Window
     {
         this.store = store; this.volume = volume; this.demo = demo; this.test = test; Director = new Director(io, store);
         Title = demo ? UI.App + " (demo)" : UI.App; Width = 1040; Height = 780; MinWidth = 420; MinHeight = 480; WindowStartupLocation = WindowStartupLocation.CenterScreen; Icon = UI.LogoImage(64);
-        FontFamily = new FontFamily("Segoe UI"); FontSize = 14; UseLayoutRounding = true; Topmost = store.OnTop && !test; SetResourceReference(BackgroundProperty, "Bg"); SetResourceReference(ForegroundProperty, "Ink");
+        SetResourceReference(FontFamilyProperty, "Font"); FontSize = 14; UseLayoutRounding = true; Topmost = store.OnTop && !test; SetResourceReference(BackgroundProperty, "Bg"); SetResourceReference(ForegroundProperty, "Ink");
         if (test) { WindowStartupLocation = WindowStartupLocation.Manual; Left = Top = -6000; ShowInTaskbar = false; ShowActivated = false; }
 
         // Header
         var head = new DockPanel { Margin = new Thickness(24, 18, 18, 6) };
         var tools = UI.Row(UI.Btn("Icon", "Show numbers", "\uE7F4", "Show each monitor's number on its screen", Identify), UI.Btn("Icon", "", "\uE72C", "Check monitors again", () => Reload(true)), UI.Btn("Icon", "", "\uE713", "Settings", ShowSettings)); DockPanel.SetDock(tools, Dock.Right); head.Children.Add(tools);
-        head.Children.Add(UI.Row(new Image { Source = UI.LogoImage(64), Width = 30, Height = 30, Margin = new Thickness(0, 0, 12, 0) }, Mid(UI.Text(UI.App, 21, "Ink", true)), Mid(UI.Text(demo ? "Demo: pretend monitors" : "", 13, "Warn").Pad(12, 4, 0, 0))));
+        head.Children.Add(UI.Row(new Image { Source = UI.LogoImage(64), Width = 30, Height = 30, Margin = new Thickness(0, 0, 12, 0) }, Mid(UI.Heading(UI.App, 22)), Mid(UI.Text(demo ? "Demo: pretend monitors" : "", 13, "Warn").Pad(12, 4, 0, 0))));
         // Footer
         pcVolume = new DialRow("", "This PC's volume", v => { volume.Set(v); return true; }, () => { int p; bool m; return volume.Read(out p, out m) ? p : -1; }, ok => { if (!ok) Say("Windows didn't change the volume.", true); }) { Width = 250 };
         pcVolume.ColumnDefinitions[0].Width = new GridLength(0); mute = UI.Btn("Icon", "", "\uE767", "Mute this PC", () => { volume.Mute(!muted); ShowVolume(); });
@@ -242,15 +239,18 @@ class HubWindow : Window
         statusDot.Col("Good"); DockPanel.SetDock(statusDot, Dock.Left); foot.Children.Add(statusDot); status.VerticalAlignment = VerticalAlignment.Center; status.Margin = new Thickness(0, 0, 20, 0); AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite); foot.Children.Add(status);
         var footBar = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = foot }.Col("Card"); footBar.SetResourceReference(Border.BorderBrushProperty, "Line");
         // Middle
+        bubble.Child = speech; bubble.SetResourceReference(Border.BorderBrushProperty, "Line"); var desk = new DockPanel(); DockPanel.SetDock(mascot, Dock.Left); desk.Children.Add(mascot); desk.Children.Add(UI.Stack(bubble, map.Pad(24, 6, 24, 6)));
         map.Picked += i => { if (i < Screens.Count) { Cards[Screens[i].Path].BringIntoView(); Cards[Screens[i].Path].Power.Focus(); } };
-        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Content = UI.Stack(setups.Pad(24, 6, 24, 4), map.Pad(24, 6, 24, 6), cards.Pad(12, 2, 12, 16)) };
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Content = UI.Stack(setups.Pad(24, 6, 24, 4), desk, cards.Pad(12, 2, 12, 16)) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); root.RowDefinitions.Add(new RowDefinition()); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(scroll, 1); Grid.SetRow(footBar, 2); Grid.SetRowSpan(overlay, 3); overlay.SetResourceReference(Panel.BackgroundProperty, "Shade"); KeyboardNavigation.SetTabNavigation(overlay, KeyboardNavigationMode.Cycle);
-        root.Children.Add(head); root.Children.Add(scroll); root.Children.Add(footBar); root.Children.Add(overlay); Content = root; ShowSetups();
+        foreach (var e in new FrameworkElement[] { backdrop, fx }) Grid.SetRowSpan(e, 3); root.Children.Add(backdrop); root.Children.Add(head); root.Children.Add(scroll); root.Children.Add(footBar); root.Children.Add(overlay); root.Children.Add(fx); Content = root; ShowSetups(); Dress();
+        Activated += delegate { Moving(); }; Deactivated += delegate { Moving(); }; StateChanged += delegate { Moving(); };
+        PreviewMouseLeftButtonDown += (o, e) => { if (Animate) fx.Click(e.GetPosition(fx)); };
 
         SourceInitialized += delegate { DarkTitle(); if (!test) { HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(Hook); Hotkeys(); } };
         PreviewKeyDown += (o, e) => { if (e.Key == Key.Escape && escape != null) { e.Handled = true; escape(); } };
-        IsVisibleChanged += delegate { if (IsVisible) Reload(false); };
+        IsVisibleChanged += delegate { Moving(); if (IsVisible) Reload(false); };
         timer.Tick += delegate { if (IsVisible && WindowState != WindowState.Minimized) Reload(false); };
         if (!test) { SystemEvents.DisplaySettingsChanged += DisplayChanged; SystemEvents.UserPreferenceChanged += PreferenceChanged; MakeTray(); timer.Start(); }
         if (!store.Welcomed && !test) ShowWelcome();
@@ -259,7 +259,21 @@ class HubWindow : Window
 
     // ---------- showing ----------
 
-    public void Say(string s, bool trouble = false) { status.Text = s; statusDot.Col(trouble ? "Warn" : Busy ? "Accent" : "Good"); }
+    public void Say(string s, bool trouble = false) { status.Text = s; statusDot.Col(trouble ? "Warn" : Busy ? "Accent" : "Good"); if (Theme.Now.Id != "kawaii") return; mascot.Mood = trouble ? Mood.Worried : Busy ? Mood.Busy : Mood.Happy; speech.Text = (trouble ? "Gomen ne... " : Busy ? "Ganbaru! " : "Yay! ") + s; }
+
+    // ---------- themes ----------
+
+    bool Animate { get { return store.Motion && SystemParameters.ClientAreaAnimation; } }
+    // Backdrops only move while the window is in use.
+    void Moving() { bool on = Animate && IsVisible && IsActive && WindowState != WindowState.Minimized; backdrop.Live = on; mascot.Live = on && Theme.Now.Id == "kawaii"; if (!on && !test) fx.Stop(); }
+    public void Dress()
+    {
+        Theme.Apply(store.Theme); Theme.Cycle(this, Animate); var show = Theme.Now.Id == "kawaii" ? Visibility.Visible : Visibility.Collapsed; mascot.Visibility = bubble.Visibility = show; if (show == Visibility.Visible) { speech.Text = "Hi, I'm Moni-chan! Let's look after your screens together."; mascot.Mood = Mood.Happy; }
+        if (new WindowInteropHelper(this).Handle != IntPtr.Zero) DarkTitle(); backdrop.InvalidateVisual(); map.InvalidateVisual(); Moving();
+    }
+    IEnumerable<Point> Spots() { return Screens.Count == 0 ? new Point[0] : new[] { map.TransformToVisual(fx).Transform(new Point(map.ActualWidth / 2, map.ActualHeight / 2)) }; }
+    // Screens go blank for a moment while they switch, so wait until the burst can be seen.
+    async void Celebrate(bool trouble, bool now = false) { if (!Animate || !Theme.Now.Special) return; if (!demo && !now) await Task.Delay(2500); if (IsVisible && WindowState != WindowState.Minimized) fx.Land(trouble, Spots()); }
 
     public void Display()
     {
@@ -290,7 +304,7 @@ class HubWindow : Window
         scanning = false; if (rescan) { rescan = false; Reload(false); }
     }
     void DisplayChanged(object o, EventArgs e) { Dispatcher.BeginInvoke((Action)(() => Reload(false))); }
-    void PreferenceChanged(object o, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke((Action)delegate { bool d = UI.WindowsIsDark(); if (d != (bool)Application.Current.Resources["Dark"]) { UI.Paint(d); DarkTitle(); } }); }
+    void PreferenceChanged(object o, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke((Action)delegate { bool d = UI.WindowsIsDark(); if (store.Theme == "auto" && d != Theme.Now.Dark) Dress(); }); }
     void DarkTitle() { int on = (bool)Application.Current.Resources["Dark"] ? 1 : 0; DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref on, 4); }
 
     // ---------- doing ----------
@@ -303,7 +317,7 @@ class HubWindow : Window
         try { Screens = await Task.Run(() => Director.Look()); } catch (Exception e) { wrong = wrong ?? e.Message; }
         Busy = false; Display(); Say(wrong ?? r.Message, wrong != null || r.Trouble);
         if (!IsVisible && tray != null) tray.ShowBalloonTip(4000, UI.App, wrong ?? r.Message, WF.ToolTipIcon.None);
-        KeepOnVisibleScreen();
+        KeepOnVisibleScreen(); Celebrate(wrong != null || r.Trouble);
         if (r != null && r.Ask && r.Before != null && (store.Countdown || force)) { if (!IsVisible && !test) ShowUp(); Countdown(r, keep); } else if (r != null && keep != null) keep();
         return r;
     }
@@ -403,9 +417,9 @@ class HubWindow : Window
         if (overlay.Visibility != Visibility.Visible) focusBack = Keyboard.FocusedElement; overlay.Children.Clear(); var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) }; OverlayOther = null;
         if (other != null) { OverlayOther = UI.Btn("Plain", other, null, null, onOther); OverlayOther.Margin = new Thickness(0, 0, 10, 0); buttons.Children.Add(OverlayOther); }
         OverlayMain = UI.Btn("Main", main, null, null, onMain); OverlayMain.IsDefault = true; buttons.Children.Add(OverlayMain); escape = onOther ?? onMain;
-        var box = new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(26, 22, 26, 22), BorderThickness = new Thickness(1), Child = UI.Stack(UI.Text(title, 19, "Ink", true).Pad(0, 0, 0, 14), body, buttons) }.Col("Card"); box.SetResourceReference(Border.BorderBrushProperty, "Line"); AutomationProperties.SetName(box, title);
+        var box = new Border { Padding = new Thickness(26, 22, 26, 22), BorderThickness = new Thickness(1), Child = UI.Stack(UI.Heading(title, 20).Pad(0, 0, 0, 14), body, buttons) }.Col("Panel"); box.SetResourceReference(Border.CornerRadiusProperty, "CardR"); box.SetResourceReference(Border.BorderBrushProperty, "Line"); AutomationProperties.SetName(box, title);
         overlay.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, MaxWidth = width, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16), Content = box });
-        overlay.Visibility = Visibility.Visible; foreach (UIElement e in root.Children) if (e != overlay) e.IsEnabled = false; OverlayMain.Focus();
+        overlay.Visibility = Visibility.Visible; foreach (UIElement e in root.Children) if (e != overlay && e != fx) e.IsEnabled = false; OverlayMain.Focus();
     }
     void CloseOverlay() { overlay.Visibility = Visibility.Collapsed; overlay.Children.Clear(); escape = null; foreach (UIElement e in root.Children) e.IsEnabled = true; if (focusBack != null) focusBack.Focus(); }
     void Ask(string title, string text, string yes, Action go) { Popup(title, UI.Text(text, 14, "Dim"), yes, () => { CloseOverlay(); go(); }, "Cancel", CloseOverlay); }
@@ -452,7 +466,25 @@ class HubWindow : Window
         var start = Check("Start with Windows", StartsWithWindows()); var count = Check("Ask \"Keep this?\" after bigger changes", store.Countdown); var top = Check("Keep this window on top", store.OnTop); start.IsEnabled = !demo;
         start.Click += delegate { try { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (start.IsChecked == true) k.SetValue("MonitorHub", RunCommand); else k.DeleteValue("MonitorHub", false); } catch (Exception e) { Say("Couldn't change that: " + e.Message, true); } };
         count.Click += delegate { store.Countdown = count.IsChecked == true; Keep(); }; top.Click += delegate { Topmost = store.OnTop = top.IsChecked == true; Keep(); };
-        Popup("Settings", UI.Stack(start, count.Pad(0, 16, 0, 0), UI.Text("Undoes the change if you don't answer. Changing a monitor's input always asks.", 12.5, "Dim").Pad(0, 3, 60, 0), top.Pad(0, 16, 0, 0), UI.Btn("Link", "Show the welcome again", null, null, ShowWelcome).Pad(0, 16, 0, 0)), "Done", CloseOverlay, null, null);
+        var looks = new WrapPanel(); foreach (var x in Theme.All)
+        {
+            var th = x; var b = new RadioButton { Content = Tile(th), GroupName = "theme", IsChecked = store.Theme == th.Id }; b.SetResourceReference(StyleProperty, "Choice"); b.Padding = new Thickness(0); AutomationProperties.SetName(b, th.Name + " theme");
+            b.Checked += delegate { store.Theme = th.Id; Dress(); Keep(); Celebrate(false, true); }; looks.Children.Add(b);
+        }
+        var motion = Check("Animations", store.Motion); motion.Click += delegate { store.Motion = motion.IsChecked == true; Dress(); Keep(); };
+        Popup("Settings", UI.Stack(UI.Text("Theme", 13, "Dim").Pad(0, 0, 0, 6), looks, motion.Pad(0, 8, 0, 0), UI.Text("The bolder themes have moving backgrounds and some flashes. They pause while you use another window.", 12.5, "Dim").Pad(0, 3, 60, 0), start.Pad(0, 16, 0, 0), count.Pad(0, 16, 0, 0), UI.Text("Undoes the change if you don't answer. Changing a monitor's input always asks.", 12.5, "Dim").Pad(0, 3, 60, 0), top.Pad(0, 16, 0, 0), UI.Btn("Link", "Show the welcome again", null, null, ShowWelcome).Pad(0, 16, 0, 0)), "Done", CloseOverlay, null, null, 590);
+    }
+    // A tiny picture of the theme
+    static UIElement Tile(Theme t)
+    {
+        var name = (FrameworkElement)UI.Label(t.Name); name.HorizontalAlignment = HorizontalAlignment.Center; Func<Theme, UIElement> mini = m =>
+        {
+            Func<string, Brush> b = k => Art.B(m.Colour(k)); var bar = new Border { Height = 7, Width = 30, CornerRadius = new CornerRadius(3), Background = b("Accent"), HorizontalAlignment = HorizontalAlignment.Left }; var l1 = new Border { Height = 4, Width = 44, Background = b("Ink"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 5) };
+            var dots = UI.Row(new[] { "Good", "Warn", "Line" }.Select(k => (UIElement)new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = b(k), Margin = new Thickness(0, 6, 5, 0) }).ToArray());
+            return new Border { Background = b("Bg"), Padding = new Thickness(9, 5, 9, 5), Child = new Border { Background = b("Panel"), CornerRadius = new CornerRadius(Math.Min(10, m.CardR.TopLeft), Math.Min(10, m.CardR.TopRight), Math.Min(10, m.CardR.BottomRight), Math.Min(10, m.CardR.BottomLeft)), Padding = new Thickness(8, 5, 8, 4), Child = UI.Stack(l1, bar, dots) } };
+        };
+        UIElement pic; if (t.Id != "auto") pic = mini(t); else { var g = new Grid(); g.Children.Add(mini(Theme.Get("light"))); var half = mini(Theme.Get("dark")); half.Clip = new RectangleGeometry(new Rect(74, 0, 80, 80)); g.Children.Add(half); pic = g; }
+        return UI.Stack(new Border { Width = 148, Child = pic, Margin = new Thickness(-4, 0, -4, 6) }, name);
     }
     static string RunCommand { get { return "\"" + WF.Application.ExecutablePath + "\" --tray"; } }
     static bool StartsWithWindows() { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && (k.GetValue("MonitorHub") as string) == RunCommand; }
@@ -487,6 +519,7 @@ class HubWindow : Window
     {
         for (int i = 0; i < 100 && Screens.Count == 0; i++) await Task.Delay(30);
         if (scene == "welcome") ShowWelcome(); if (scene == "fix") ShowFix(Screens.First(s => !s.Answers)); if (scene == "save") EditSetup(null); if (scene == "settings") ShowSettings();
+        if (scene == "burst" || scene == "oops") { Say(scene == "oops" ? "Stubborn 22 didn't respond to that change." : "\"Gaming\" is ready.", scene == "oops"); fx.Land(scene == "oops", Spots()); fx.Stop2(); for (int i = 0; i < 16; i++) fx.Step(0.02); }
         if (scene == "keep") Countdown(new Report { Message = "Studio 27 is now on HDMI 1.", Before = new Setup() }, null);
         if (scene == "used")
         {
@@ -495,6 +528,7 @@ class HubWindow : Window
         await Task.Delay(300); UpdateLayout(); var b = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32); var v = new DrawingVisual(); using (var dc = v.RenderOpen()) dc.DrawRectangle(Background, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight)); b.Render(v); b.Render(root);
         var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); using (var f = File.Create(file)) p.Save(f);
     }
+    public Store Store { get { return store; } } public Fx Fx { get { return fx; } }
     public string StatusText { get { return status.Text; } }
     public bool Asking { get { return overlay.Visibility == Visibility.Visible; } }
 }
@@ -512,9 +546,9 @@ static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher)); // the window starts work before Run
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme.xaml")) app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(s));
-        UI.Paint(mode == "--shot" ? a[3] == "dark" : UI.WindowsIsDark());
+        Theme.Apply(mode == "--shot" ? a[3] : "auto");
         if (mode == "--demo") { new HubWindow(new DemoScreens(), new DemoVolume(), Store.Load(null), true, false).Show(); return app.Run(); }
-        if (mode == "--shot") { var w = new HubWindow(new DemoScreens { Delay = 0 }, new DemoVolume(), Store.Load(null), true, true); w.Loaded += async delegate { try { await w.Shot(a[1], a[2]); } catch (Exception e) { File.WriteAllText(a[1] + ".txt", e.ToString()); } w.Quit(); }; w.Show(); return app.Run(); }
+        if (mode == "--shot") { var st = Store.Load(null); st.Theme = a[3]; var w = new HubWindow(a.Length > 4 ? new DemoScreens("full", "some") { Delay = 0 } : new DemoScreens { Delay = 0 }, new DemoVolume(), st, true, true); if (a.Length > 4) w.Width = 800; w.Loaded += async delegate { try { await w.Shot(a[1], a[2]); } catch (Exception e) { File.WriteAllText(a[1] + ".txt", e.ToString()); } w.Quit(); }; w.Show(); return app.Run(); }
         if (mode == "--uitest") { UiTest(a[1]); return app.Run(); }
 
         bool first;
@@ -556,7 +590,8 @@ static class Program
                 w.Cards["full"].Dials[Dial.Brightness].Slider.Value = 25; await Task.Delay(700); Is("slider changes the monitor", io.All[0].S.Levels[Dial.Brightness].Value == 25);
                 w.Cards["liar"].Dials[Dial.Brightness].Slider.Value = 10; await Task.Delay(700); Is("stubborn slider reported and springs back", w.StatusText.Contains("didn't respond") && w.Cards["liar"].Dials[Dial.Brightness].Slider.Value == 80);
                 press(w.Cards["silent"].Fix); await Task.Delay(50); Is("help opens", w.Asking); press(w.OverlayMain); await Task.Delay(400); Is("still silent: help stays open", w.Asking); io.All[3].S.Answers = true; io.All[3].S.Levels[Dial.Brightness] = new Level { Value = 50, Max = 100 }; press(w.OverlayMain); await Task.Delay(400); Is("answers now: help closes", !w.Asking && w.Cards["silent"].Dials.Count == 1);
-                w.Cards["laptop"].Power.IsChecked = false; press(w.Cards["laptop"].Power); await settle(); var t = System.Diagnostics.Stopwatch.StartNew(); while (w.Asking && t.Elapsed.TotalSeconds < 20) await Task.Delay(100); double s = t.Elapsed.TotalSeconds; await settle(); Is("nobody answers: undone after " + s.ToString("0") + "s", s > 13 && s < 17 && io.All[4].S.Active);
+                foreach (var th in Theme.All) { w.Store.Theme = th.Id; w.Dress(); w.Say("Trying " + th.Name); w.Fx.Land(false, new[] { new Point(100, 100) }); await Task.Delay(120); w.Fx.Land(true, new Point[0]); await Task.Delay(60); Is("theme " + th.Name + " draws", ((SolidColorBrush)w.FindResource("Ink")).Color == Theme.Real(th.Id).Colour("Ink")); }
+                w.Store.Theme = "auto"; w.Dress(); w.Cards["laptop"].Power.IsChecked = false; press(w.Cards["laptop"].Power); await settle(); var t = System.Diagnostics.Stopwatch.StartNew(); while (w.Asking && t.Elapsed.TotalSeconds < 20) await Task.Delay(100); double s = t.Elapsed.TotalSeconds; await settle(); Is("nobody answers: undone after " + s.ToString("0") + "s", s > 13 && s < 17 && io.All[4].S.Active);
             }
             catch (Exception e) { log.Add("FAIL " + e); }
             File.WriteAllLines(file, log); w.Quit();

@@ -120,6 +120,8 @@ public static class SelfTest
 
         st.Names["full"] = "Left"; st.Setups.Add(home); st.Countdown = false; st.Save(); var again = Store.Load(file);
         Is("settings survive a restart", again.Names["full"] == "Left" && again.Setups[0].Items.Count == 2 && again.Setups[0].Items[0].Dials[0x10] == 70 && !again.Countdown && again.Layouts.Count > 0 && again.Setups[0].PcVolume == -1);
+        System.IO.File.WriteAllText(file, "{\"Welcomed\":true}"); var older = Store.Load(file); Is("settings from version 1.0 still load", older.Welcomed && older.Theme == "auto" && older.Motion && older.Countdown);
+        var bad = Theme.Unreadable(); Is("text is readable in every theme" + (bad.Count == 0 ? "" : ": " + string.Join(", ", bad)), bad.Count == 0);
         System.IO.File.WriteAllText(file, "{broken"); Is("damaged settings start fresh and keep a copy", Store.Load(file).Setups.Count == 0 && System.IO.File.Exists(file + ".damaged"));
         System.IO.File.Delete(file); System.IO.File.Delete(file + ".damaged");
         return log;

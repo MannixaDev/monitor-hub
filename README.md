@@ -22,6 +22,24 @@ It handles more than two monitors, and follows Windows' light or dark theme. The
 
 ![Monitor Hub showing five demo monitors](docs/screenshot.png)
 
+## Themes
+
+Pick one in Settings. **Match Windows**, **Light** and **Dark** keep it simple. The rest don't:
+
+| Overdrive | Kawaii, with Moni-chan |
+| --- | --- |
+| ![Overdrive theme](docs/themes/overdrive.png) | ![Kawaii theme](docs/themes/kawaii.png) |
+
+| RGB Gaming | Synthwave |
+| --- | --- |
+| ![RGB Gaming theme](docs/themes/rgb.png) | ![Synthwave theme](docs/themes/synthwave.png) |
+
+| Terminal | Deep Sea |
+| --- | --- |
+| ![Terminal theme](docs/themes/terminal.png) | ![Deep Sea theme](docs/themes/sea.png) |
+
+These have moving backgrounds and some flashes. You can turn animations off in Settings, and they pause while you use another window.
+
 ## If a monitor shows "On/off only"
 
 Inputs, brightness, contrast and volume use a standard called DDC/CI. If a monitor isn't answering:
@@ -53,6 +71,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | `RealScreens.cs` | Talking to Windows and real monitors |
 | `Demo.cs` | Pretend monitors and the logic tests |
 | `Theme.xaml` | How the controls look |
+| `Themes.cs` | Theme colours, backgrounds and effects |
+| `Mascot.cs` | Moni-chan, drawn in code |
 
 To try it without touching your monitors, run `MonitorHub.exe --demo`. To run the tests, which also use pretend monitors:
 
