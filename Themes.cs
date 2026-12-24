@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 public class Theme
@@ -91,8 +92,11 @@ static class Art
     public static Geometry Line(IList<Point> p) { var g = new StreamGeometry(); using (var c = g.Open()) { c.BeginFigure(p[0], true, false); c.PolyLineTo(p.Skip(1).ToList(), true, true); } g.Freeze(); return g; }
     // About 1 unit in radius
     public static readonly Geometry Heart = G("M0,0.9 C-1.5,-0.1 -0.9,-1 -0.35,-0.85 C-0.1,-0.8 0,-0.55 0,-0.45 C0,-0.55 0.1,-0.8 0.35,-0.85 C0.9,-1 1.5,-0.1 0,0.9 Z"), Star = G("M0,-1 L0.28,-0.32 L1,-0.28 L0.44,0.18 L0.62,0.9 L0,0.5 L-0.62,0.9 L-0.44,0.18 L-1,-0.28 L-0.28,-0.32 Z"),
-        Petal = G("M0,1 C-0.9,0.3 -0.7,-0.7 -0.2,-0.95 L0,-0.7 L0.2,-0.95 C0.7,-0.7 0.9,0.3 0,1 Z"), Fish = G("M-1,0 C-0.5,-0.6 0.3,-0.55 0.6,0 L1.1,-0.45 L1,0 L1.1,0.45 L0.6,0 C0.3,0.55 -0.5,0.6 -1,0 Z");
+        Petal = G("M0,1 C-0.9,0.3 -0.7,-0.7 -0.2,-0.95 L0,-0.7 L0.2,-0.95 C0.7,-0.7 0.9,0.3 0,1 Z");
     public static void Put(DrawingContext dc, Geometry g, Brush b, double x, double y, double size, double turn) { dc.PushTransform(new TranslateTransform(x, y)); dc.PushTransform(new RotateTransform(turn)); dc.PushTransform(new ScaleTransform(size, size)); dc.DrawGeometry(b, null, g); dc.Pop(); dc.Pop(); dc.Pop(); }
+    // Pictures from the art folder, built into the app
+    static readonly Dictionary<string, BitmapSource> pics = new Dictionary<string, BitmapSource>();
+    public static BitmapSource Pic(string name) { BitmapSource p; if (pics.TryGetValue(name, out p)) return p; using (var s = typeof(Art).Assembly.GetManifestResourceStream(name + ".png")) p = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad); p.Freeze(); return pics[name] = p; }
     // The same "random" number every time for the same n
     public static double R(int n) { double x = Math.Sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.Floor(x); }
     public static FormattedText Text(string s, string font, double size, Brush b, bool slant) { return new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily(font), slant ? FontStyles.Oblique : FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), size, b, 1.0); }
@@ -102,7 +106,7 @@ static class Art
 class Backdrop : FrameworkElement
 {
     double t = 20; DateTime last; readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(50) };
-    public Backdrop() { IsHitTestVisible = false; ClipToBounds = true; timer.Tick += delegate { var n = DateTime.UtcNow; t += Math.Min(0.1, (n - last).TotalSeconds); last = n; InvalidateVisual(); }; }
+    public Backdrop() { IsHitTestVisible = false; ClipToBounds = true; RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); timer.Tick += delegate { var n = DateTime.UtcNow; t += Math.Min(0.1, (n - last).TotalSeconds); last = n; InvalidateVisual(); }; }
     public bool Live { set { bool on = value && Theme.Now.Special; if (on == timer.IsEnabled) return; last = DateTime.UtcNow; timer.IsEnabled = on; } get { return timer.IsEnabled; } }
     static double Wrap(double v) { return v - Math.Floor(v); }
 
@@ -181,14 +185,20 @@ class Backdrop : FrameworkElement
         double s = Wrap(t * 0.11) * (h + 120) - 120; var sweep = new LinearGradientBrush(Color.FromArgb(0, 61, 255, 116), Color.FromArgb(20, 61, 255, 116), 90); sweep.Freeze(); dc.DrawRectangle(sweep, null, new Rect(0, Math.Max(0, s), w, Math.Max(0, Math.Min(120, s + 120))));
     }
 
+    static readonly string[] Shoal = { "clownfish", "tang", "butterflyfish", "betta", "puffer", "turtle" }; // all face left
     void Sea(DrawingContext dc, double w, double h)
     {
         var water = new LinearGradientBrush(Art.A("#0C4A66", 1), Art.A("#04182A", 1), 90); water.Freeze(); dc.DrawRectangle(water, null, new Rect(0, 0, w, h));
         for (int i = 0; i < 6; i++) { double x = w * (0.04 + i * 0.19) + Math.Sin(t * 0.3 + i) * 30; var ray = new LinearGradientBrush(Art.A("#BFF6FF", 0.13), Art.A("#BFF6FF", 0), 90); ray.Freeze(); dc.DrawGeometry(ray, null, Art.Line(new[] { new Point(x, 0), new Point(x + 46, 0), new Point(x + 150, h * 0.8), new Point(x - 10, h * 0.8) })); }
         var sand = Art.B(Art.A("#0F3A4C", 1)); dc.DrawEllipse(sand, null, new Point(w * 0.25, h - 20), w * 0.5, 80); dc.DrawEllipse(sand, null, new Point(w * 0.8, h - 10), w * 0.5, 80);
         for (int i = 0; i * 34 < w; i++) { if (Art.R(i + 200) < 0.35) continue; double x = i * 34 + 10 * Art.R(i), tall = 60 + 130 * Art.R(i + 20); var p = new List<Point>(); for (int k = 0; k <= 8; k++) p.Add(new Point(x + Math.Sin(t * 1.1 + k * 0.6 + i) * k * 2.4, h - 50 - tall * k / 8)); dc.DrawGeometry(null, Art.P(Art.A(i % 2 == 0 ? "#1E8C7A" : "#2BA58A", 0.75), 6), Art.Line(p)); }
-        string[] fish = { "#FF9E6B", "#FFD166", "#7FE3FF", "#FF7FA8" };
-        for (int i = 0; i < 9; i++) { bool left = i % 2 == 0; double k = Wrap(Art.R(i) + t * (0.012 + 0.018 * Art.R(i + 4))), x = (left ? 1 - k : k) * (w + 120) - 60, y = h * (0.18 + 0.66 * Art.R(i + 11)) + Math.Sin(t * 1.4 + i) * 8, z = 12 + 12 * Art.R(i + 2); dc.PushTransform(new ScaleTransform(left ? 1 : -1, 1, x, y)); Art.Put(dc, Art.Fish, Art.B(Art.A(fish[i % 4], 0.85)), x, y, z, 0); dc.DrawEllipse(Brushes.White, null, new Point(x - z * 0.55, y - z * 0.1), z * 0.13, z * 0.13); dc.DrawEllipse(Brushes.Black, null, new Point(x - z * 0.57, y - z * 0.1), z * 0.07, z * 0.07); dc.Pop(); }
+        for (int i = 0; i < 9; i++)
+        {
+            // Two in three keep to the open water above and below the cards, where they can be seen.
+            bool left = i % 2 == 0, turtle = i % 6 == 5; double r = Art.R(i + 11), k = Wrap(Art.R(i) + t * (turtle ? 0.010 : 0.012 + 0.018 * Art.R(i + 4))), lane = (i + i / 3) % 3 == 0 ? 0.82 + 0.07 * r : (i + i / 3) % 3 == 1 ? 0.15 + 0.24 * r : 0.42 + 0.34 * r;
+            var pic = Art.Pic(Shoal[i % 6]); double fw = (turtle ? 74 : 42) + 24 * Art.R(i + 2), fh = fw * pic.PixelHeight / pic.PixelWidth, x = (left ? 1 - k : k) * (w + 180) - 90, y = h * lane + Math.Sin(t * 1.4 + i) * 7;
+            dc.PushTransform(new ScaleTransform(left ? 1 : -1, 1, x, y)); dc.PushTransform(new RotateTransform(Math.Sin(t * 1.4 + i + 1.2) * 4, x, y)); dc.DrawImage(pic, new Rect(x - fw / 2, y - fh / 2, fw, fh)); dc.Pop(); dc.Pop();
+        }
         for (int i = 0; i < 34; i++) { double y = h * (1 - Wrap(Art.R(i + 5) + t * (0.03 + 0.05 * Art.R(i)))), x = Art.R(i + 44) * w + Math.Sin(t * 1.7 + i) * 9, r = 2 + 6 * Art.R(i + 9); dc.DrawEllipse(Art.B(Art.A("#DFFBFF", 0.10)), Art.P(Art.A("#DFFBFF", 0.5), 1), new Point(x, y), r, r); }
     }
 }

@@ -72,7 +72,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | `Demo.cs` | Pretend monitors and the logic tests |
 | `Theme.xaml` | How the controls look |
 | `Themes.cs` | Theme colours, backgrounds and effects |
-| `Mascot.cs` | Moni-chan, drawn in code |
+| `Mascot.cs` | How Moni-chan moves and reacts |
+| `art/` | Pictures of Moni-chan and the sea creatures |
 
 To try it without touching your monitors, run `MonitorHub.exe --demo`. To run the tests, which also use pretend monitors:
 
@@ -87,4 +88,4 @@ Monitor Hub doesn't use the internet. Settings are kept in `%APPDATA%\MonitorHub
 
 ## Licence
 
-[MIT](LICENSE)
+The code is under the [MIT licence](LICENSE). The pictures in `art/` were made with Canva's AI image generator and aren't covered by it.

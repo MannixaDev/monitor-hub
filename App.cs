@@ -28,7 +28,7 @@ using WF = System.Windows.Forms;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 [assembly: AssemblyTitle("Monitor Hub")]
 [assembly: AssemblyProduct("Monitor Hub")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 static class UI
 {
@@ -215,8 +215,8 @@ class HubWindow : Window
     public List<Screen> Screens = new List<Screen>(); public readonly Dictionary<string, Card> Cards = new Dictionary<string, Card>();
     readonly DeskMap map = new DeskMap { Height = 150 }; readonly WrapPanel cards = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center }, setups = new WrapPanel();
     readonly TextBlock status = UI.Text("Looking for your monitors...", 13, "Dim"); readonly Border statusDot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 9, 0) };
-    readonly Backdrop backdrop = new Backdrop(); readonly Fx fx = new Fx(); readonly Mascot mascot = new Mascot { Width = 150, Height = 186, Margin = new Thickness(20, 0, 4, 0) };
-    readonly TextBlock speech = UI.Text("", 14, "Ink"); readonly Border bubble = new Border { CornerRadius = new CornerRadius(16, 16, 16, 3), BorderThickness = new Thickness(1.5), Padding = new Thickness(14, 7, 14, 8), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 24, 0) }.Col("Panel");
+    readonly Backdrop backdrop = new Backdrop(); readonly Fx fx = new Fx(); readonly Mascot mascot = new Mascot { Width = 150, Height = 212, Margin = new Thickness(20, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom };
+    readonly TextBlock speech = UI.Text("", 14, "Ink"); readonly Border bubble = new Border { CornerRadius = new CornerRadius(16, 16, 16, 3), BorderThickness = new Thickness(1.5), Padding = new Thickness(14, 7, 14, 8), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(174, 6, 24, 0) }.Col("Panel");
     readonly Grid root = new Grid(), overlay = new Grid { Visibility = Visibility.Collapsed }; readonly DialRow pcVolume; readonly Button mute; bool muted;
     readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) }; WF.NotifyIcon tray;
     public bool Busy; bool scanning, quitting, toldTray, rescan; Action escape; IInputElement focusBack;
@@ -239,7 +239,7 @@ class HubWindow : Window
         statusDot.Col("Good"); DockPanel.SetDock(statusDot, Dock.Left); foot.Children.Add(statusDot); status.VerticalAlignment = VerticalAlignment.Center; status.Margin = new Thickness(0, 0, 20, 0); AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite); foot.Children.Add(status);
         var footBar = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = foot }.Col("Card"); footBar.SetResourceReference(Border.BorderBrushProperty, "Line");
         // Middle
-        bubble.Child = speech; bubble.SetResourceReference(Border.BorderBrushProperty, "Line"); var desk = new DockPanel(); DockPanel.SetDock(mascot, Dock.Left); desk.Children.Add(mascot); desk.Children.Add(UI.Stack(bubble, map.Pad(24, 6, 24, 6)));
+        bubble.Child = speech; bubble.SetResourceReference(Border.BorderBrushProperty, "Line"); var desk = new Grid(); desk.Children.Add(UI.Stack(bubble, map)); desk.Children.Add(mascot);
         map.Picked += i => { if (i < Screens.Count) { Cards[Screens[i].Path].BringIntoView(); Cards[Screens[i].Path].Power.Focus(); } };
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Content = UI.Stack(setups.Pad(24, 6, 24, 4), desk, cards.Pad(12, 2, 12, 16)) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); root.RowDefinitions.Add(new RowDefinition()); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -268,7 +268,8 @@ class HubWindow : Window
     void Moving() { bool on = Animate && IsVisible && IsActive && WindowState != WindowState.Minimized; backdrop.Live = on; mascot.Live = on && Theme.Now.Id == "kawaii"; if (!on && !test) fx.Stop(); }
     public void Dress()
     {
-        Theme.Apply(store.Theme); Theme.Cycle(this, Animate); var show = Theme.Now.Id == "kawaii" ? Visibility.Visible : Visibility.Collapsed; mascot.Visibility = bubble.Visibility = show; if (show == Visibility.Visible) { speech.Text = "Hi, I'm Moni-chan! Let's look after your screens together."; mascot.Mood = Mood.Happy; }
+        Theme.Apply(store.Theme); Theme.Cycle(this, Animate); var show = Theme.Now.Id == "kawaii" ? Visibility.Visible : Visibility.Collapsed; mascot.Visibility = bubble.Visibility = show; double side = show == Visibility.Visible ? 178 : 24; map.Margin = new Thickness(side, 6, side, 6); // the same space on both sides keeps the monitors above their cards
+        if (show == Visibility.Visible) { speech.Text = "Hi, I'm Moni-chan! Let's look after your screens together."; mascot.Mood = Mood.Happy; }
         if (new WindowInteropHelper(this).Handle != IntPtr.Zero) DarkTitle(); backdrop.InvalidateVisual(); map.InvalidateVisual(); Moving();
     }
     IEnumerable<Point> Spots() { return Screens.Count == 0 ? new Point[0] : new[] { map.TransformToVisual(fx).Transform(new Point(map.ActualWidth / 2, map.ActualHeight / 2)) }; }
