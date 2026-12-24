@@ -2,7 +2,7 @@
 
 Control all your screens from one place on Windows: turn them on or off, switch inputs, and change brightness, contrast and volume without reaching for the monitor's buttons.
 
-![Monitor Hub showing five demo monitors](docs/screenshot.png)
+![Monitor Hub with two monitors: one off, one showing this PC, and saved setups called Work and Home](docs/two-monitors.png)
 
 ## Download
 
@@ -17,6 +17,10 @@ It needs Windows 11, or Windows 10 version 1803 or later. The app isn't signed, 
 - **Switches inputs**, such as DisplayPort to HDMI.
 - **Saves setups** to bring back in one click, from the tray, or with Ctrl+Alt+1 to 9.
 - **Undoes bigger changes** after 15 seconds unless you choose to keep them.
+
+It handles more than two monitors, and follows Windows' light or dark theme. These are pretend ones from the demo:
+
+![Monitor Hub showing five demo monitors](docs/screenshot.png)
 
 ## If a monitor shows "On/off only"
 
