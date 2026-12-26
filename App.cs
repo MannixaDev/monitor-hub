@@ -28,7 +28,7 @@ using WF = System.Windows.Forms;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 [assembly: AssemblyTitle("Monitor Hub")]
 [assembly: AssemblyProduct("Monitor Hub")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 
 static class UI
 {
@@ -211,7 +211,7 @@ class HubWindow : Window
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    public readonly Director Director; readonly Store store; readonly IVolume volume; readonly bool demo, test;
+    public readonly Director Director; readonly Store store; readonly IVolume volume; readonly IPower power; readonly Away away; readonly bool demo, test;
     public List<Screen> Screens = new List<Screen>(); public readonly Dictionary<string, Card> Cards = new Dictionary<string, Card>();
     readonly DeskMap map = new DeskMap { Height = 150 }; readonly WrapPanel cards = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center }, setups = new WrapPanel();
     readonly TextBlock status = UI.Text("Looking for your monitors...", 13, "Dim"); readonly Border statusDot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 9, 0) };
@@ -221,9 +221,9 @@ class HubWindow : Window
     readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) }; WF.NotifyIcon tray;
     public bool Busy; bool scanning, quitting, toldTray, rescan; Action escape; IInputElement focusBack;
 
-    public HubWindow(IScreens io, IVolume volume, Store store, bool demo, bool test)
+    public HubWindow(IScreens io, IVolume volume, IPower power, Store store, bool demo, bool test)
     {
-        this.store = store; this.volume = volume; this.demo = demo; this.test = test; Director = new Director(io, store);
+        this.store = store; this.volume = volume; this.power = power; away = new Away(power); this.demo = demo; this.test = test; Director = new Director(io, store);
         Title = demo ? UI.App + " (demo)" : UI.App; Width = 1040; Height = 780; MinWidth = 420; MinHeight = 480; WindowStartupLocation = WindowStartupLocation.CenterScreen; Icon = UI.LogoImage(64);
         SetResourceReference(FontFamilyProperty, "Font"); FontSize = 14; UseLayoutRounding = true; Topmost = store.OnTop && !test; SetResourceReference(BackgroundProperty, "Bg"); SetResourceReference(ForegroundProperty, "Ink");
         if (test) { WindowStartupLocation = WindowStartupLocation.Manual; Left = Top = -6000; ShowInTaskbar = false; ShowActivated = false; }
@@ -248,11 +248,11 @@ class HubWindow : Window
         Activated += delegate { Moving(); }; Deactivated += delegate { Moving(); }; StateChanged += delegate { Moving(); };
         PreviewMouseLeftButtonDown += (o, e) => { if (Animate) fx.Click(e.GetPosition(fx)); };
 
-        SourceInitialized += delegate { DarkTitle(); if (!test) { HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(Hook); Hotkeys(); } };
+        SourceInitialized += delegate { DarkTitle(); if (!test) { HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(Hook); power.Attach(new WindowInteropHelper(this).Handle); Hotkeys(); } };
         PreviewKeyDown += (o, e) => { if (e.Key == Key.Escape && escape != null) { e.Handled = true; escape(); } };
-        IsVisibleChanged += delegate { Moving(); if (IsVisible) Reload(false); };
-        timer.Tick += delegate { if (IsVisible && WindowState != WindowState.Minimized) Reload(false); };
-        if (!test) { SystemEvents.DisplaySettingsChanged += DisplayChanged; SystemEvents.UserPreferenceChanged += PreferenceChanged; MakeTray(); timer.Start(); }
+        IsVisibleChanged += delegate { Moving(); if (IsVisible) Reload(false); else if (leaving != null) { hideAfter = false; OverlayMain.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); } };
+        timer.Tick += delegate { away.Tick(clock.ElapsedMilliseconds); if (IsVisible && WindowState != WindowState.Minimized) Reload(false); };
+        if (!test) { SystemEvents.DisplaySettingsChanged += DisplayChanged; SystemEvents.UserPreferenceChanged += PreferenceChanged; SystemEvents.SessionSwitch += SessionChanged; MakeTray(); timer.Start(); }
         if (!store.Welcomed && !test) ShowWelcome();
     }
     static T Mid<T>(T e) where T : FrameworkElement { e.VerticalAlignment = VerticalAlignment.Center; return e; }
@@ -293,7 +293,7 @@ class HubWindow : Window
     public async void Reload(bool retest) { await Refresh(retest); }
     public async Task Refresh(bool retest)
     {
-        if (Busy || Cards.Values.Any(c => c.Dials.Values.Any(d => d.Pumping))) return;
+        if (Busy || resting || Cards.Values.Any(c => c.Dials.Values.Any(d => d.Pumping))) return;
         if (scanning) { rescan = true; return; }
         scanning = true; bool first = Screens.Count == 0; if (retest) Say("Checking each monitor again...");
         try
@@ -374,6 +374,7 @@ class HubWindow : Window
             Button more = null; more = UI.Btn("Icon", "", "\uE712", "More for \"" + s.Name + "\"", () => SetupMenu(s).IsOpen = true); more.Margin = new Thickness(0, 0, 10, 8); setups.Children.Add(b); setups.Children.Add(more);
         }
         var add = UI.Btn(store.Setups.Count == 0 ? "Main" : "Plain", "Save setup", "\uE710", "Save how your monitors are now, to bring back in one click", () => EditSetup(null)); add.Margin = new Thickness(0, 0, 12, 8); setups.Children.Add(add);
+        OffButton = UI.Btn("Plain", "Screens off", "\uE708", "Turn every screen off and leave this PC running", ScreensOff); OffButton.Margin = new Thickness(0, 0, 12, 8); setups.Children.Add(OffButton);
         if (store.Setups.Count == 0) setups.Children.Add(Mid(UI.Text("Arrange your monitors how you like, then save it to bring back in one click.", 13, "Dim").Pad(0, 0, 0, 8)));
     }
     ContextMenu SetupMenu(Setup s)
@@ -409,6 +410,48 @@ class HubWindow : Window
         Popup(old == null ? "Save setup" : "Name and shortcut", UI.Stack(parts.ToArray()), "Save", save, "Cancel", CloseOverlay); name.Focus(); name.SelectAll();
     }
     static CheckBox Check(string text, bool on) { var c = new CheckBox { Content = new TextBlock { Text = text }, IsChecked = on }; c.SetResourceReference(StyleProperty, "Switch"); AutomationProperties.SetName(c, text); return c; }
+
+    // ---------- screens off ----------
+
+    public Button OffButton; public int OffSeconds = 5; readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+    DispatcherTimer leaving; bool hideAfter, offShown, resting; int trip;
+
+    // Counts down first, so that letting go of the mouse doesn't wake the screens again.
+    public void ScreensOff()
+    {
+        if (Busy || overlay.Visibility == Visibility.Visible) { ShowUp(); return; }
+        hideAfter = !IsVisible; if (hideAfter) ShowUp();
+        int left = OffSeconds; var text = UI.Text("", 14, "Ink"); var lockToo = Check("Lock it too", store.LockToo); var t = leaving = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        Action show = delegate { text.Text = left > 0 ? "Let go of the mouse. Your screens go off in " + left + (left == 1 ? " second." : " seconds.") : "Waiting for the mouse and keyboard to be still..."; }; show();
+        lockToo.Click += delegate { store.LockToo = lockToo.IsChecked == true; Keep(); left = OffSeconds; show(); };
+        t.Tick += delegate { if (left > 0) left--; show(); if (left > 0 || power.IdleMs() < 1000) return; t.Stop(); leaving = null; Leave(); };
+        Popup("Screens off", UI.Stack(text, UI.Text("This PC keeps running. Move the mouse or press a key to turn them back on.", 14, "Dim").Pad(0, 6, 0, 0), lockToo.Pad(0, 18, 0, 0), UI.Text("Asks you to sign in when you come back.", 12.5, "Dim").Pad(0, 3, 60, 0)), "Cancel", delegate { t.Stop(); leaving = null; CloseOverlay(); if (hideAfter) { hideAfter = false; Hide(); } }, null, null); t.Start();
+    }
+    async void Leave()
+    {
+        offShown = true; int mine = ++trip; bool andLock = store.LockToo;
+        if (demo && !test) { Back("The demo leaves your real screens on.", false); return; }
+        if (!away.Start(andLock)) { Back("Windows wouldn't lock this PC, so the screens were left on.", true); return; }
+        // Stays up while they're off, so the key that wakes them can't press anything else in this window.
+        Popup("Your screens are off", UI.Text("Move the mouse or press a key to turn them back on.", 14, "Dim"), "OK", () => Back("Your screens are on.", false), null, null);
+        if (andLock) await Task.Delay(test ? 10 : 1500); // the lock screen has to be up first
+        power.ScreensOff(); await Task.Delay(test ? 600 : 8000);
+        if (mine == trip && away.NeverWentOff()) Back("Windows kept the screens on.", true);
+    }
+    void Back(string message, bool trouble)
+    {
+        if (offShown) { offShown = false; CloseOverlay(); if (hideAfter && !trouble) Hide(); hideAfter = false; }
+        Say(message, trouble);
+    }
+    // Sleeping monitors don't answer questions, so leave them alone until they've had time to wake.
+    public async void DisplayPower(bool on)
+    {
+        if (!on) resting = true;
+        if (away.Display(on, clock.ElapsedMilliseconds)) { await Task.Delay(test ? 50 : 1000); Back("Welcome back. Your screens are on.", false); }
+        if (!on || !resting) return;
+        await Task.Delay(test ? 50 : 3000); if (!away.Dark) { resting = false; Reload(false); }
+    }
+    void SessionChanged(object o, SessionSwitchEventArgs e) { if (e.Reason == SessionSwitchReason.SessionUnlock) Dispatcher.BeginInvoke((Action)away.Unlocked); }
 
     // ---------- pop-ups ----------
 
@@ -498,19 +541,19 @@ class HubWindow : Window
         for (int i = 1; i <= 9; i++) { UnregisterHotKey(h, i); if (store.Setups.Any(s => s.Hotkey == i) && !RegisterHotKey(h, i, 0x4003, (uint)('0' + i))) taken.Add("Ctrl+Alt+" + i); }
         if (taken.Count > 0) Say(Words.Join(taken, "and") + " is already used by another app, so that shortcut won't work.", true);
     }
-    IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) { if (msg == 0x312) { var s = store.Setups.FirstOrDefault(x => x.Hotkey == (int)w); if (s != null && !Busy && overlay.Visibility != Visibility.Visible) Use(s); handled = true; } return IntPtr.Zero; }
+    IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) { var on = RealPower.Heard(msg, w, l); if (on != null) DisplayPower(on.Value); if (msg == 0x312) { var s = store.Setups.FirstOrDefault(x => x.Hotkey == (int)w); if (s != null && !Busy && overlay.Visibility != Visibility.Visible) Use(s); handled = true; } return IntPtr.Zero; }
     void MakeTray()
     {
         var menu = new WF.ContextMenuStrip(); tray = new WF.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(WF.Application.ExecutablePath), Text = Title, ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += (o, e) => { if (e.Button == WF.MouseButtons.Left) ShowUp(); };
-        menu.Opening += (o, e) => { e.Cancel = false; menu.Items.Clear(); menu.Items.Add("Open", null, delegate { ShowUp(); }); menu.Items.Add(new WF.ToolStripSeparator()); foreach (var x in store.Setups) { var s = x; menu.Items.Add(s.Name.Replace("&", "&&"), null, delegate { if (!Busy && overlay.Visibility != Visibility.Visible) Use(s); else ShowUp(); }); } if (store.Setups.Count > 0) menu.Items.Add(new WF.ToolStripSeparator()); menu.Items.Add("Exit", null, delegate { Quit(); }); };
+        menu.Opening += (o, e) => { e.Cancel = false; menu.Items.Clear(); menu.Items.Add("Open", null, delegate { ShowUp(); }); menu.Items.Add(new WF.ToolStripSeparator()); foreach (var x in store.Setups) { var s = x; menu.Items.Add(s.Name.Replace("&", "&&"), null, delegate { if (!Busy && overlay.Visibility != Visibility.Visible) Use(s); else ShowUp(); }); } if (store.Setups.Count > 0) menu.Items.Add(new WF.ToolStripSeparator()); menu.Items.Add("Screens off", null, delegate { ScreensOff(); }); menu.Items.Add(new WF.ToolStripSeparator()); menu.Items.Add("Exit", null, delegate { Quit(); }); };
     }
     public void ShowUp() { Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; KeepOnVisibleScreen(); Activate(); }
     public void Quit() { quitting = true; Close(); }
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
         if (!quitting && !demo && !test) { e.Cancel = true; Hide(); if (!toldTray) tray.ShowBalloonTip(4000, UI.App, "Still running here. Click the icon to open it.", WF.ToolTipIcon.None); toldTray = true; return; }
-        timer.Stop(); if (!test) { SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.UserPreferenceChanged -= PreferenceChanged; } if (tray != null) { tray.Visible = false; tray.Dispose(); }
+        timer.Stop(); if (!test) { SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.UserPreferenceChanged -= PreferenceChanged; SystemEvents.SessionSwitch -= SessionChanged; } if (tray != null) { tray.Visible = false; tray.Dispose(); }
         base.OnClosing(e); Application.Current.Shutdown();
     }
 
@@ -519,7 +562,7 @@ class HubWindow : Window
     public async Task Shot(string file, string scene)
     {
         for (int i = 0; i < 100 && Screens.Count == 0; i++) await Task.Delay(30);
-        if (scene == "welcome") ShowWelcome(); if (scene == "fix") ShowFix(Screens.First(s => !s.Answers)); if (scene == "save") EditSetup(null); if (scene == "settings") ShowSettings();
+        if (scene == "welcome") ShowWelcome(); if (scene == "fix") ShowFix(Screens.First(s => !s.Answers)); if (scene == "save") EditSetup(null); if (scene == "settings") ShowSettings(); if (scene == "off") ScreensOff();
         if (scene == "burst" || scene == "oops") { Say(scene == "oops" ? "Stubborn 22 didn't respond to that change." : "\"Gaming\" is ready.", scene == "oops"); fx.Land(scene == "oops", Spots()); fx.Stop2(); for (int i = 0; i < 16; i++) fx.Step(0.02); }
         if (scene == "keep") Countdown(new Report { Message = "Studio 27 is now on HDMI 1.", Before = new Setup() }, null);
         if (scene == "used")
@@ -548,8 +591,8 @@ static class Program
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher)); // the window starts work before Run
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme.xaml")) app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(s));
         Theme.Apply(mode == "--shot" ? a[3] : "auto");
-        if (mode == "--demo") { new HubWindow(new DemoScreens(), new DemoVolume(), Store.Load(null), true, false).Show(); return app.Run(); }
-        if (mode == "--shot") { var st = Store.Load(null); st.Theme = a[3]; var w = new HubWindow(a.Length > 4 ? new DemoScreens("full", "some") { Delay = 0 } : new DemoScreens { Delay = 0 }, new DemoVolume(), st, true, true); if (a.Length > 4) w.Width = 800; w.Loaded += async delegate { try { await w.Shot(a[1], a[2]); } catch (Exception e) { File.WriteAllText(a[1] + ".txt", e.ToString()); } w.Quit(); }; w.Show(); return app.Run(); }
+        if (mode == "--demo") { new HubWindow(new DemoScreens(), new DemoVolume(), new DemoPower(), Store.Load(null), true, false).Show(); return app.Run(); }
+        if (mode == "--shot") { var st = Store.Load(null); st.Theme = a[3]; var w = new HubWindow(a.Length > 4 ? new DemoScreens("full", "some") { Delay = 0 } : new DemoScreens { Delay = 0 }, new DemoVolume(), new DemoPower(), st, true, true); if (a.Length > 4) w.Width = 800; w.Loaded += async delegate { try { await w.Shot(a[1], a[2]); } catch (Exception e) { File.WriteAllText(a[1] + ".txt", e.ToString()); } w.Quit(); }; w.Show(); return app.Run(); }
         if (mode == "--uitest") { UiTest(a[1]); return app.Run(); }
 
         bool first;
@@ -558,7 +601,7 @@ static class Program
             if (mode == "--quit") { if (!first) quit.Set(); return 0; }
             if (!first) { show.Set(); return 0; }
             string file = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MonitorHub", "settings.json"); int d = Array.IndexOf(a, "--data"); if (d >= 0) file = a[d + 1];
-            var w = new HubWindow(new RealScreens(), new PcVolume(), Store.Load(file), false, false); new WindowInteropHelper(w).EnsureHandle(); // so shortcuts work while hidden
+            var w = new HubWindow(new RealScreens(), new PcVolume(), new RealPower(), Store.Load(file), false, false); new WindowInteropHelper(w).EnsureHandle(); // so shortcuts work while hidden
             ThreadPool.RegisterWaitForSingleObject(show, delegate { w.Dispatcher.BeginInvoke((Action)w.ShowUp); }, null, -1, false); ThreadPool.RegisterWaitForSingleObject(quit, delegate { w.Dispatcher.BeginInvoke((Action)w.Quit); }, null, -1, true);
             if (mode != "--tray") w.Show(); int rc = app.Run(); GC.KeepAlive(one); return rc;
         }
@@ -572,13 +615,18 @@ static class Program
         var on = all.Where(s => s.Active).Select(s => s.At.Copy()).ToList(); log.Add("Windows would accept: as it is now rc=" + io.WouldAccept(on)); int right = on.Max(p => p.X + p.W);
         foreach (var s in all.Where(s => !s.Active)) { log.Add("  " + s.Name + " on at the right rc=" + io.WouldAccept(on.Concat(new[] { new Place { Path = s.Path, X = right, W = 1920, H = 1080 } }).ToList())); log.Add("  " + s.Name + " on at the left rc=" + io.WouldAccept(on.Concat(new[] { new Place { Path = s.Path, X = -1920, W = 1920, H = 1080 } }).ToList())); log.Add("  " + s.Name + " on, position unknown rc=" + io.WouldAccept(on.Concat(new[] { new Place { Path = s.Path } }).ToList())); }
         if (on.Count > 1) foreach (var p in on) { var rest = on.Where(x => x != p).Select(x => x.Copy()).ToList(); int dx = rest[0].X, dy = rest[0].Y; foreach (var x in rest) { x.X -= dx; x.Y -= dy; } log.Add("  one off rc=" + io.WouldAccept(rest)); }
-        int vol; bool m; log.Add("PC volume: " + (new PcVolume().Read(out vol, out m) ? vol + "%" + (m ? " muted" : "") : "not available")); return log;
+        int vol; bool m; bool? heard = null; var power = new RealPower(); using (var h = new HwndSource(new HwndSourceParameters("check")))
+        {
+            h.AddHook((IntPtr x, int msg, IntPtr w, IntPtr l, ref bool done) => { heard = RealPower.Heard(msg, w, l) ?? heard; return IntPtr.Zero; }); power.Attach(h.Handle);
+            var f = new DispatcherFrame(); var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; t.Tick += delegate { t.Stop(); f.Continue = false; }; t.Start(); Dispatcher.PushFrame(f);
+        }
+        log.Add("Windows says the screens are " + (heard == null ? "(no answer)" : heard.Value ? "awake" : "asleep")); log.Add("idle ms=" + power.IdleMs()); log.Add("PC volume: " + (new PcVolume().Read(out vol, out m) ? vol + "%" + (m ? " muted" : "") : "not available")); return log;
     }
 
     // Works the real window on pretend monitors, off-screen.
     static void UiTest(string file)
     {
-        var log = new List<string>(); var io = new DemoScreens { Delay = 50 }; var w = new HubWindow(io, new DemoVolume(), Store.Load(null), true, true); Action<string, bool> Is = (n, ok) => log.Add((ok ? "pass " : "FAIL ") + n + " | " + w.StatusText);
+        var log = new List<string>(); var io = new DemoScreens { Delay = 50 }; var pw = new DemoPower(); var w = new HubWindow(io, new DemoVolume(), pw, Store.Load(null), true, true) { OffSeconds = 1 }; Action<string, bool> Is = (n, ok) => log.Add((ok ? "pass " : "FAIL ") + n + " | " + w.StatusText);
         Action<ButtonBase> press = b => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Func<Task> settle = async () => { await Task.Delay(150); for (int i = 0; i < 100 && w.Busy; i++) await Task.Delay(30); await Task.Delay(50); };
         w.Loaded += async delegate
         {
@@ -591,6 +639,11 @@ static class Program
                 w.Cards["full"].Dials[Dial.Brightness].Slider.Value = 25; await Task.Delay(700); Is("slider changes the monitor", io.All[0].S.Levels[Dial.Brightness].Value == 25);
                 w.Cards["liar"].Dials[Dial.Brightness].Slider.Value = 10; await Task.Delay(700); Is("stubborn slider reported and springs back", w.StatusText.Contains("didn't respond") && w.Cards["liar"].Dials[Dial.Brightness].Slider.Value == 80);
                 press(w.Cards["silent"].Fix); await Task.Delay(50); Is("help opens", w.Asking); press(w.OverlayMain); await Task.Delay(400); Is("still silent: help stays open", w.Asking); io.All[3].S.Answers = true; io.All[3].S.Levels[Dial.Brightness] = new Level { Value = 50, Max = 100 }; press(w.OverlayMain); await Task.Delay(400); Is("answers now: help closes", !w.Asking && w.Cards["silent"].Dials.Count == 1);
+                press(w.OffButton); Is("Screens off counts down first", w.Asking && pw.Offs == 0); press(w.OverlayMain); await Task.Delay(1400); Is("Cancel leaves them on", !w.Asking && pw.Offs == 0 && !pw.Awake);
+                pw.Idle = 0; press(w.OffButton); await Task.Delay(2300); Is("waits until the mouse is still", w.Asking && pw.Offs == 0); pw.Idle = 5000; for (int i = 0; i < 100 && pw.Offs == 0; i++) await Task.Delay(20); Is("then turns them off without locking", pw.Offs == 1 && pw.Awake && pw.Locks == 0);
+                w.DisplayPower(false); await Task.Delay(900); Is("stays put while they're off", w.Asking && pw.Awake); w.DisplayPower(true); await Task.Delay(300); Is("moving the mouse brings everything back", !w.Asking && w.StatusText.Contains("Welcome back") && io.All.Count(f => f.S.Active) == 5);
+                w.Store.LockToo = true; press(w.OffButton); await Task.Delay(2100); Is("locks too, and says if they never went off", pw.Locks == 1 && pw.Offs == 2 && !w.Asking && !pw.Awake && w.StatusText.Contains("kept the screens on"));
+                pw.Refuses = true; press(w.OffButton); await Task.Delay(1300); Is("no lock, no screens off", pw.Offs == 2 && !w.Asking && w.StatusText.Contains("wouldn't lock"));
                 foreach (var th in Theme.All) { w.Store.Theme = th.Id; w.Dress(); w.Say("Trying " + th.Name); w.Fx.Land(false, new[] { new Point(100, 100) }); await Task.Delay(120); w.Fx.Land(true, new Point[0]); await Task.Delay(60); Is("theme " + th.Name + " draws", ((SolidColorBrush)w.FindResource("Ink")).Color == Theme.Real(th.Id).Colour("Ink")); }
                 w.Store.Theme = "auto"; w.Dress(); w.Cards["laptop"].Power.IsChecked = false; press(w.Cards["laptop"].Power); await settle(); var t = System.Diagnostics.Stopwatch.StartNew(); while (w.Asking && t.Elapsed.TotalSeconds < 20) await Task.Delay(100); double s = t.Elapsed.TotalSeconds; await settle(); Is("nobody answers: undone after " + s.ToString("0") + "s", s > 13 && s < 17 && io.All[4].S.Active);
             }

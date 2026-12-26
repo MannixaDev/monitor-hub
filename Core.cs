@@ -146,7 +146,7 @@ public class Store
     [DataMember] public Dictionary<string, Place> Seats = new Dictionary<string, Place>();
     [DataMember] public Dictionary<string, List<Place>> Layouts = new Dictionary<string, List<Place>>(); // by which monitors were on
     [DataMember] public List<Setup> Setups = new List<Setup>();
-    [DataMember] public bool Welcomed, OnTop, Countdown = true, Motion = true;
+    [DataMember] public bool Welcomed, OnTop, LockToo, Countdown = true, Motion = true;
     [DataMember] public string Theme = "auto";
     // Settings saved by an older version don't have these, and the values above aren't used when loading.
     [OnDeserializing] void Defaults(StreamingContext c) { Countdown = Motion = true; Theme = "auto"; }
@@ -197,6 +197,45 @@ public class Report
     public bool Trouble;  // something didn't go to plan
     public bool Ask;      // worth a "Keep this?" countdown
     public Setup Before;  // how things were, for undo
+}
+
+// ---------- leaving the PC running with its screens off ----------
+
+public interface IPower
+{
+    void Attach(IntPtr window);  // the window that will hear about the screens going off and on
+    void ScreensOff();
+    bool Lock();                 // false if Windows refused
+    void StayAwake(bool on);     // stops the PC sleeping by itself; the screens can still go off
+    int IdleMs();                // since the mouse or keyboard was last used
+}
+
+// The screens only go to sleep, as they do when you've been away a while, so there is no layout to undo.
+public class Away
+{
+    const long Settled = 30000;
+    readonly IPower power; bool slept, locked; long woke = -1;
+    public bool Dark, Holding;   // the screens are asleep; this app is keeping the PC awake
+    public Away(IPower power) { this.power = power; }
+
+    public bool Start(bool andLock)
+    {
+        if (andLock && !power.Lock()) return false;
+        locked = andLock; slept = false; woke = -1; Holding = true; power.StayAwake(true); return true;
+    }
+    // Windows says the screens went off or on. True when they come back after Start.
+    public bool Display(bool on, long now)
+    {
+        Dark = !on; if (!Holding) return false;
+        if (!on) { slept = true; woke = -1; return false; }
+        if (!slept || woke >= 0) return false;
+        woke = now; return true;
+    }
+    public void Unlocked() { locked = false; }
+    // A bumped desk also wakes the screens, so keep the PC awake until someone is really using it again.
+    public void Tick(long now) { if (Holding && !Dark && woke >= 0 && !locked && now - power.IdleMs() > woke + Settled) Stop(); }
+    public bool NeverWentOff() { if (!Holding || slept) return false; Stop(); return true; }
+    void Stop() { Holding = false; power.StayAwake(false); }
 }
 
 // ---------- doing things safely ----------

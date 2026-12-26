@@ -308,6 +308,34 @@ public class RealScreens : IScreens
     }
 }
 
+// ---------- sleeping screens ----------
+
+public class RealPower : IPower
+{
+    [StructLayout(LayoutKind.Sequential)] struct LastInput { public uint Size, Time; }
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool LockWorkStation();
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput i);
+    [DllImport("user32.dll")] static extern IntPtr RegisterPowerSettingNotification(IntPtr h, ref Guid setting, uint flags);
+    [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+    static Guid displayState = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");
+    IntPtr window;
+
+    public void Attach(IntPtr w) { window = w; RegisterPowerSettingNotification(w, ref displayState, 0); }
+    public void ScreensOff() { PostMessage(window, 0x112, (IntPtr)0xF170, (IntPtr)2); } // "monitor power: off"
+    public bool Lock() { return LockWorkStation(); }
+    // Belongs to the calling thread, so always call it from the window's. Windows clears it if the app closes.
+    public void StayAwake(bool on) { SetThreadExecutionState(on ? 0x80000001 : 0x80000000); }
+    public int IdleMs() { var i = new LastInput { Size = 8 }; return GetLastInputInfo(ref i) ? (int)((uint)Environment.TickCount - i.Time) : int.MaxValue; }
+
+    // Reads a WM_POWERBROADCAST message. Null if it isn't about the screens going off or on.
+    public static bool? Heard(int msg, IntPtr w, IntPtr l)
+    {
+        if (msg != 0x218 || (int)w != 0x8013 || l == IntPtr.Zero || (Guid)Marshal.PtrToStructure(l, typeof(Guid)) != displayState) return null;
+        int state = Marshal.ReadInt32(l, 20); return state == 0 ? false : state == 1 ? true : (bool?)null; // 2 = dimmed
+    }
+}
+
 // ---------- the PC's own volume ----------
 
 public interface IVolume { bool Read(out int percent, out bool muted); void Set(int percent); void Mute(bool on); }

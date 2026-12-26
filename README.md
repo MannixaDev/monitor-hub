@@ -16,6 +16,7 @@ It needs Windows 11, or Windows 10 version 1803 or later. The app isn't signed, 
 - **Turns a monitor off for this PC** while leaving it powered, so a laptop can use it with no invisible screen left behind.
 - **Switches inputs**, such as DisplayPort to HDMI.
 - **Saves setups** to bring back in one click, from the tray, or with Ctrl+Alt+1 to 9.
+- **Turns every screen off while the PC keeps running**, so downloads carry on. Move the mouse or press a key to bring them back. It can lock the PC too.
 - **Undoes bigger changes** after 15 seconds unless you choose to keep them.
 
 It handles more than two monitors, and follows Windows' light or dark theme. These are pretend ones from the demo:
@@ -67,7 +68,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | File | What's in it |
 | --- | --- |
 | `App.cs` | The window, tray icon and start-up |
-| `Core.cs` | Saved setups, undo and safety checks |
+| `Core.cs` | Saved setups, undo, safety checks and the screens-off rules |
 | `RealScreens.cs` | Talking to Windows and real monitors |
 | `Demo.cs` | Pretend monitors and the logic tests |
 | `Theme.xaml` | How the controls look |

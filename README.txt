@@ -12,6 +12,8 @@ GOOD TO KNOW
 - Each monitor's card shows what it can do. Some offer more than others.
 - If a card says "On/off only", press "How to fix this".
 - "Off" means off for this PC. The monitor keeps its power, so another computer can use it.
+- "Screens off" puts every screen to sleep and leaves the PC running. Move the mouse or press a key
+  to bring them back.
 - After bigger changes you'll be asked "Keep this?". No answer means it's undone after 15 seconds.
 - If you ever lose a screen, press Windows+P and choose Extend.
 - Closing the window leaves the app by the clock. Right-click its icon there to exit.

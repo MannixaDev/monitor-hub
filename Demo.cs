@@ -70,8 +70,19 @@ public class DemoVolume : IVolume
     public void Mute(bool on) { off = on; }
 }
 
+public class DemoPower : IPower
+{
+    public int Offs, Locks, Idle = 60000; public bool Awake, Refuses;
+    public void Attach(IntPtr window) { }
+    public void ScreensOff() { Offs++; }
+    public bool Lock() { if (!Refuses) Locks++; return !Refuses; }
+    public void StayAwake(bool on) { Awake = on; }
+    public int IdleMs() { return Idle; }
+}
+
 public static class SelfTest
 {
+    static bool Kept(string file) { var s = Store.Load(file); s.LockToo = true; s.Save(); return Store.Load(file).LockToo; }
     public static List<string> Run(string folder)
     {
         var log = new List<string>();
@@ -121,6 +132,18 @@ public static class SelfTest
         st.Names["full"] = "Left"; st.Setups.Add(home); st.Countdown = false; st.Save(); var again = Store.Load(file);
         Is("settings survive a restart", again.Names["full"] == "Left" && again.Setups[0].Items.Count == 2 && again.Setups[0].Items[0].Dials[0x10] == 70 && !again.Countdown && again.Layouts.Count > 0 && again.Setups[0].PcVolume == -1);
         System.IO.File.WriteAllText(file, "{\"Welcomed\":true}"); var older = Store.Load(file); Is("settings from version 1.0 still load", older.Welcomed && older.Theme == "auto" && older.Motion && older.Countdown);
+
+        var pw = new DemoPower(); var aw = new Away(pw);
+        Is("screens going off by themselves are left alone", !aw.Display(false, 0) && aw.Dark && !aw.Display(true, 1) && !pw.Awake);
+        Is("the PC is kept awake while the screens are off", aw.Start(false) && pw.Awake && pw.Locks == 0 && !aw.Display(false, 1000) && !aw.NeverWentOff());
+        Is("waking is noticed once", aw.Display(true, 100000) && !aw.Display(true, 100001));
+        pw.Idle = 60000; aw.Tick(160000); Is("a bump doesn't let the PC sleep", pw.Awake); aw.Display(false, 170000); pw.Idle = 0; aw.Tick(180000); Is("nor does the screen going off again", pw.Awake);
+        aw.Display(true, 200000); aw.Tick(210000); bool early = pw.Awake; aw.Tick(240000); Is("back to normal once the PC is really in use", early && !pw.Awake);
+        aw.Start(true); aw.Display(false, 0); aw.Display(true, 1000); aw.Tick(90000); early = pw.Awake; aw.Unlocked(); aw.Tick(90000); Is("a locked PC stays awake until it's unlocked", pw.Locks == 1 && early && !pw.Awake);
+        aw.Start(false); Is("notices if the screens never went off", aw.NeverWentOff() && !pw.Awake);
+        pw.Refuses = true; Is("if it can't lock, nothing happens", !aw.Start(true) && !pw.Awake);
+        Is("locking is off to start with, and remembered", !older.LockToo && Kept(file)); System.IO.File.WriteAllText(file, "{}");
+
         var bad = Theme.Unreadable(); Is("text is readable in every theme" + (bad.Count == 0 ? "" : ": " + string.Join(", ", bad)), bad.Count == 0);
         System.IO.File.WriteAllText(file, "{broken"); Is("damaged settings start fresh and keep a copy", Store.Load(file).Setups.Count == 0 && System.IO.File.Exists(file + ".damaged"));
         System.IO.File.Delete(file); System.IO.File.Delete(file + ".damaged");
